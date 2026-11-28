@@ -5,7 +5,7 @@ assert(_OPTIONS.chip,'use --chip')
 local _linker_script = require 'linker_script'
 
 local toolchain_abs = nil
-if toolchain_path then
+if _OPTIONS.toolchain_path then
 	toolchain_abs = path.rebase(_OPTIONS.toolchain_path,_WORKING_DIR,'build')
 end
 
@@ -22,10 +22,10 @@ function stm32_solution( name )
 			path.join(_WORKING_DIR,'CMSIS/STM32' .. stm32_chip.f .. '/include') 
 		}
 
-		configuration('debug')
+		filter{'configurations:debug'}
 			defines{'DEBUG'}
 
-		configuration{}
+		filter{}
 end
 
 function stm32_project( name , prj_ld_config )

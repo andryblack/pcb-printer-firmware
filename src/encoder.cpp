@@ -4,14 +4,12 @@
 
 #include "config.h"
 #include "motor.h"
+#include "controller.h"
 
 static int16_t dir = 0;
 
-static void empy_event() {
 
-}
-
-Encoder::event_t Encoder::target_event = &empy_event;
+volatile bool block_event = false;
 
 static const uint32_t CH4_CONFIG = /*TIM_CCMR2_OC4FE |*/ TIM_CCMR2_OC4M_0 /*| TIM_CCMR2_OC4M_1 | TIM_CCMR2_OC4M_2*/;	// match
 static const uint32_t CH3_RESET = TIM_CCMR2_OC3M_2;
@@ -67,11 +65,11 @@ void Encoder::init() {
 	
 }
 
-void Encoder::setup_target(int32_t pos, event_t evt) {
-	target_event = empy_event;
+void Encoder::setup_target(int32_t pos) {
+	block_event = true;
 	uint16_t rpos = uint32_t(pos);
 	timer_enc::get()->CCR4 = rpos;
-	target_event = evt;
+	block_event = false;
 }
 
 void Encoder::setup_r() {
@@ -109,6 +107,8 @@ extern "C" void ENC_TIMER_IRQ() {
 		update_encoder();
 	} 
 	if (sr&TIM_SR_CC4IF) {
-		Encoder::target_event();
+		if (!block_event) {
+			Controller::on_encoder_target_irq();
+		}
 	}
 }

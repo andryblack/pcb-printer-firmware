@@ -115,6 +115,16 @@ void Protocol::process() {
 	
 }
 
+static bool validate_move_speed(uint16_t speed) {
+	if (speed < 20) {
+		return false;
+	}
+	if (speed >= 50000) {
+		return false;
+	}
+	return true;
+}
+
 void Protocol::process_cmd(uint8_t cmd,const void* data,uint16_t data_size) {
 	switch (cmd) {
 		case CMD_PING: {
@@ -129,7 +139,14 @@ void Protocol::process_cmd(uint8_t cmd,const void* data,uint16_t data_size) {
 				return;
 			}
 			const move_x_t* move = static_cast<const move_x_t*>(data);
-			Controller::move(LASER_FREQ/move->speed,move->pos);
+			if (!validate_move_speed(move->speed)) {
+				send_resp(cmd,CODE_INVALID_SPEED);
+				return;
+			}
+			if (!Controller::move(move->speed,move->pos)) {
+				send_resp(cmd,CODE_INVALID_STATE);
+				return;
+			}
 			if (move->flags & FLAG_WRITE_SPEED) {
 				m_speed_samples_sended = 0;
 				Laser::setup_print(0);
@@ -163,16 +180,16 @@ void Protocol::process_cmd(uint8_t cmd,const void* data,uint16_t data_size) {
 			send_resp(cmd,CODE_OK);
 		} break;
 		case CMD_READ_SPEED: {
-			if (!Motor::is_move() && Motor::write_speed_pos==0) {
-				Motor::write_speed_pos = 1;
+			if (!Motor::is_move() && Motor::get_write_speed_pos()==0) {
+				Motor::set_write_speed_pos(1);
 				mem_overlay.speed[0].pwm = 0;
 				mem_overlay.speed[0].dt = 0;	
 			} 
-			uint32_t samples = Motor::write_speed_pos - m_speed_samples_sended;
+			uint32_t samples = Motor::get_write_speed_pos() - m_speed_samples_sended;
 			static const uint32_t max_samples = (MAX_TX_PACKET-sizeof(header_t)-16) / sizeof(SpeedSample);
 			if (samples <= max_samples) {
 				send_resp(cmd,&mem_overlay.speed[m_speed_samples_sended],sizeof(SpeedSample)*samples);
-				Motor::write_speed_pos = 0;
+				Motor::set_write_speed_pos(0);
 				m_speed_samples_sended = 0;
 			} else {
 				send_resp(cmd,&mem_overlay.speed[m_speed_samples_sended],sizeof(SpeedSample)*max_samples);
@@ -203,8 +220,12 @@ void Protocol::process_cmd(uint8_t cmd,const void* data,uint16_t data_size) {
 				return;
 			}
 			const print_t* print = static_cast<const print_t*>(data);
+			if (!validate_move_speed(print->speed)) {
+				send_resp(cmd,CODE_INVALID_SPEED);
+				return;
+			}
 			if (print->len > max_print_mem) {
-				send_resp(cmd,CODE_INVALID_DATA);
+				send_resp(cmd,CODE_INVALID_LEN);
 				return;
 			}
 			if (!Queue::has_slot()) {
@@ -225,9 +246,18 @@ void Protocol::process_cmd(uint8_t cmd,const void* data,uint16_t data_size) {
 			}
 			const setup_laser_t* laser = static_cast<const setup_laser_t*>(data);
 			if (laser->mode == LASER_MODE_PRINT) {
-				Laser::setup_print(laser->param);
+				if (!Laser::setup_print(laser->param)) {
+					send_resp(cmd,CODE_INVALID_DATA);
+					return;
+				}
 			} else if (laser->mode == LASER_MODE_PWM) {
-				Laser::setup_pwm(laser->param);
+				if (!Laser::setup_pwm(laser->param)) {
+					send_resp(cmd,CODE_INVALID_DATA);
+					return;
+				}
+			} else {
+				send_resp(cmd,CODE_INVALID_DATA);
+				return;
 			}
 			send_resp(cmd,CODE_OK);
 		} break;
@@ -242,6 +272,12 @@ void Protocol::process_cmd(uint8_t cmd,const void* data,uint16_t data_size) {
 		} break;
 		case CMD_FLASH: {
 			start_bootloader();
+		} break;
+		case CMD_INFO: {
+			info_resp_t resp;
+			resp.version = 1;
+			resp.flags = 0;
+			send_resp(cmd,&resp,sizeof(resp));
 		} break;
 		default:
 			DBG("unknown cmd");

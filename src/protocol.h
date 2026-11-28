@@ -22,12 +22,17 @@ enum Commands : uint8_t {
 	CMD_SETUP_LASER,
 	CMD_SET_STEPPER_PARAM,
 	CMD_FLASH,
+	CMD_INFO,
 };
 enum Codes : uint16_t {
 	CODE_OK,
 	CODE_INVALID_DATA,
 	CODE_OVERFLOW,
+	CODE_INVALID_SPEED,
+	CODE_INVALID_LEN,
+	CODE_INVALID_STATE,
 };
+// motor speed in motor encoder step / s
 struct move_x_t {
 	int32_t pos;
 	uint16_t speed;
@@ -44,6 +49,7 @@ struct setup_motor_t {
 	uint32_t max_pwm;
 } __attribute__((packed));
 
+// motor speed in motor encoder step / s
 struct print_t {
 	uint16_t start;
 	uint16_t len;
@@ -84,6 +90,11 @@ struct set_param_t {
 	ParamID  param;
 	uint32_t value;
 } __attribute__((packed));
+
+struct info_resp_t {
+	uint16_t version;
+	uint16_t flags;
+} __attribute__((packed));;
 
 class Protocol {
 public:

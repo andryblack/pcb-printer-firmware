@@ -1,6 +1,9 @@
 
+require("premake")
+
 local p = premake
 local api = p.api
+
 
 premake.option.get('os').allowed = {{'stm32',"ST STM32 bare metal"}}
 premake.fields['kind'].allowed = {['firmware']='firmware'}
@@ -102,26 +105,36 @@ newaction {
 			cc     = { "arm_gcc" }
 		},
 
+		onInitialize = function()
+			require("gmake")
+			premake.modules.gmake.cpp.initialize()
+		end,
+
 		onWorkspace = function(wks)
-			local make = premake.make
+
+			require("gmake")
+			local make = premake.modules.gmake
 			premake.escaper(make.esc)
 			premake.generate(wks, make.getmakefilename(wks, false), make.generate_workspace)
 		end,
 
 		onProject = function(prj)
-			local make = premake.make
+			require("gmake")
+			local make = premake.modules.gmake
 			premake.escaper(make.esc)
 			local makefile = make.getmakefilename(prj, true)
 			premake.generate(prj, makefile, make.cpp.generate)
 		end,
 
 		onCleanWorkspace = function(wks)
-			local make = premake.make
+			require("gmake")
+			local make = premake.modules.gmake
 			premake.clean.file(wks, make.getmakefilename(wks, false))
 		end,
 
 		onCleanProject = function(prj)
-			local make = premake.make
+			require("gmake")
+			local make = premake.modules.gmake
 			premake.clean.file(prj, make.getmakefilename(prj, true))
 		end
 

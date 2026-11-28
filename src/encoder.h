@@ -4,16 +4,14 @@
 #include <cstdint>
 
 struct Encoder {
-	typedef void (*event_t)();
-
-	static event_t target_event;
-
+	
 	static void init();
 	static void set_zero();
 	static int32_t get_pos();
 	static void setup_r();
 	static void setup_l();
-	static void setup_target(int32_t pos, event_t evt);
+	// schedule set evt on target pos, event set on interrupt
+	static void setup_target(int32_t pos);
 };
 
 #endif /*_ENCODER_H_INCLUDED_*/

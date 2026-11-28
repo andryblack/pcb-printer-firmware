@@ -6,10 +6,10 @@ static uint32_t print_flash_time = 1;
 
 static DMAChannel dma(dma_channel_laser);
 
-int32_t Laser::dt = 60000;
+volatile uint32_t Laser::dt = stopped_dt;
 
-static const uint32_t LASER_PWM_RESOLUTION = 1024;
-static const uint32_t LASER_PWM_FREQ = 20000;
+static constexpr uint32_t LASER_PWM_RESOLUTION = 1024;
+static constexpr uint32_t LASER_PWM_FREQ = 20000;
 
 static const uint8_t* laser_print_data = 0;
 static uint32_t laser_print_size = 0;
@@ -55,7 +55,7 @@ void Laser::init() {
 
 }
 
-void Laser::setup_print( uint16_t flash_time ) {
+bool Laser::setup_print( uint16_t flash_time ) {
 	timer_laser::stop();
 	timer_laser::configure(timer_laser::clk/LASER_FREQ-1,0xFFFF); // 65535 us = 65ms
 
@@ -72,9 +72,13 @@ void Laser::setup_print( uint16_t flash_time ) {
 	timer->CNT = 0;
 	timer->EGR |= TIM_EGR_UG;
 	timer_laser::start();
+	return true;
 }
 
-void Laser::setup_pwm(uint16_t pwm_value) {
+bool Laser::setup_pwm(uint16_t pwm_value) {
+	if (pwm_value > LASER_PWM_RESOLUTION) {
+		return false;
+	}
 	timer_laser::configure((timer_laser::clk/LASER_PWM_FREQ/LASER_PWM_RESOLUTION)-1,LASER_PWM_RESOLUTION*4-1); // 65535 us = 65ms
 
 	TIM_TypeDef* timer = timer_laser::get();
@@ -87,17 +91,19 @@ void Laser::setup_pwm(uint16_t pwm_value) {
 		TIM_CCER_CC1E;
 
 	timer_laser::start();
+	return true;
 }
 
 void Laser::start_print(const uint8_t* data,uint32_t size) {
 	laser_print_bit = 0x80;
-	laser_print_data = data;
 	laser_print_size = size;
 	laser_print_pos = 0;
+	
+	laser_print_data = data;
 	// prepare_next();
 }
 
-void Laser::prepare_next() {
+void prepare_next() {
 	if (laser_print_data) {
 		timer_laser::get()->CCR1 = (laser_print_data[laser_print_pos] & laser_print_bit) ? print_flash_time : 0;
 		laser_print_bit = laser_print_bit >> 1;
@@ -113,23 +119,22 @@ void Laser::prepare_next() {
 	}
 }
 
-void Laser::start() {
-	TIM_TypeDef* timer = timer_laser::get();
-	timer->CCR1 = 0;
-	timer->CNT = 0;
-	timer->EGR |= TIM_EGR_UG;
-	timer->CCER |=								
-		TIM_CCER_CC1E | TIM_CCER_CC3E;
-	prepare_next();
-	timer_laser::start();
-}
+// void Laser::start() {
+// 	TIM_TypeDef* timer = timer_laser::get();
+// 	timer->CCR1 = 0;
+// 	timer->CNT = 0;
+// 	timer->EGR |= TIM_EGR_UG;
+// 	timer->CCER |=								
+// 		TIM_CCER_CC1E | TIM_CCER_CC3E;
+// 	prepare_next();
+// 	timer_laser::start();
+// }
 
 void Laser::stop() {
 	TIM_TypeDef* timer = timer_laser::get();
 	timer_laser::stop();
 	timer->CCR1 = 0;
-	timer->CCER &=								
-		~TIM_CCER_CC1E;
+	timer->CCER &=	~TIM_CCER_CC1E;
 }
 
 void Laser::process() {
@@ -138,8 +143,8 @@ void Laser::process() {
 	if (sr & TIM_SR_CC3IF) {
 		uint32_t ddt = timer->CCR3;
 		dt = (dt + ddt) >> 1;
-	} else if (timer->CNT >= 60000) {
-		dt = 60000;
+	} else if (timer->CNT >= stopped_dt) {
+		dt = stopped_dt;
 	}
 }
 
@@ -150,9 +155,9 @@ extern "C" void LASER_TIMER_IRQ() {
 	timer->SR = sr & ~(TIM_SR_TIF | TIM_SR_CC2IF);
 	
 	if (sr & TIM_SR_TIF) {
-		Laser::prepare_next();		
+		prepare_next();		
 	} else if (sr & TIM_SR_CC2IF) {
-		timer->CNT = 60000;
+		timer->CNT = Laser::stopped_dt;
 	}
 
 }

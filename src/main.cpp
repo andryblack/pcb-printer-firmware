@@ -237,6 +237,7 @@ extern "C" int main() {
 	Stepper::init();
 
 	Encoder::set_zero();
+	Stepper::set_zero();
 
 	com_protocol.init();
 	//DBG("started\n");

@@ -77,4 +77,12 @@ int _write(int file, char *ptr, int len)
     }
     return len;
 }
+
+int _getpid() {
+    return 0;
+}
+
+void _kill(int) {
+    
+}
   
